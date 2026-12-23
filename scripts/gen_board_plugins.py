@@ -303,6 +303,8 @@ def _p4_hosted_wifi_sdkconfig_extras(
         extras,
         profile_keys,
         [
+            # Base sdkconfig.defaults turns the IDF >= v6.1 in-tree default off.
+            ("ESP_WIFI_REMOTE_ENABLED", True),
             ("SLAVE_IDF_TARGET_ESP32C6", True),
             ("ESP_HOSTED_CP_TARGET_ESP32C6", True),
             ("ESP_HOSTED_SDIO_OPTIMIZATION_RX_STREAMING_MODE", True),
@@ -521,7 +523,7 @@ def _gen_idf_component_yml(data: dict, src: str) -> str:
             + 'version: "0.1.0"\n'
             + f'description: {data["name"]} board plugin for espd\n'
             + "dependencies:\n"
-            + '  idf: ">=6.0.2,<6.1"\n'
+            + '  idf: ">=6.1,<6.2"\n'
         )
     bsp = data["bsp"]
     comp = bsp["component"]
@@ -533,7 +535,7 @@ def _gen_idf_component_yml(data: dict, src: str) -> str:
         'version: "0.1.0"\n',
         f'description: {data["name"]} board plugin for espd\n',
         "dependencies:\n",
-        '  idf: ">=6.0.2,<6.1"\n',
+        '  idf: ">=6.1,<6.2"\n',
         "  espd_integration:\n",
         "    path: ../espd_integration\n",
         f"  {registry_comp}:\n",

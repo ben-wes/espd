@@ -18,6 +18,12 @@ CONFIG_PARTITION_TABLE_OFFSET=0x8000
 CONFIG_FATFS_IMMEDIATE_FSYNC=n
 CONFIG_FATFS_USE_LABEL=y
 
+# IDF >= v6.1 ships esp_wifi_remote in-tree and enables it by default on every
+# target, which would route Wi-Fi through the esp_hosted (P4 + C6) path. Off for
+# native Wi-Fi chips; P4 hosted Wi-Fi boards turn it back on in their generated
+# board sdkconfig.defaults (gen_board_plugins.py).
+CONFIG_ESP_WIFI_REMOTE_ENABLED=n
+
 # Keep RTC FAST RAM out of the general malloc heap. It is internal SRAM but the
 # SDMMC DMA engine cannot reach it, and IDF's sdmmc_read_sectors() only bounces
 # PSRAM destinations (esp_ptr_external_ram) — an RTC-RAM buffer takes the direct
