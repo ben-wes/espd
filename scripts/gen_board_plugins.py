@@ -112,6 +112,22 @@ IO_GLUE_C_NO_LED = """\
 """
 
 
+# bsp.no_io_expander: BSP has no bsp_io_expander_init() (ADC buttons, plain-GPIO
+# SD detect). Prepended to both glue TUs so audio init and SD mount skip it.
+NO_IO_EXPANDER_DEFINE = """\
+/* bsp.no_io_expander: this BSP has no bsp_io_expander_init(). */
+#define ESPD_BSP_NO_IO_EXPANDER
+"""
+
+
+def _glue_with_bsp_flags(data: dict, text: str) -> str:
+    if not data.get("bsp", {}).get("no_io_expander"):
+        return text
+    # Insert after the leading comment block, before the first #define/#include.
+    head, sep, tail = text.partition(" */\n")
+    return head + sep + NO_IO_EXPANDER_DEFINE + tail
+
+
 def _config_key(key: str) -> str:
     key = str(key).strip()
     if key.startswith("CONFIG_"):
@@ -815,13 +831,19 @@ def _generate_board(repo: Path, yaml_path: Path, boards_dir: Path) -> Path:
         _gen_cmake_glue(data, rel_src),
     )
     if not _is_generic_board(data):
-        _write_if_changed(out_dir / "espd_bsp_audio_glue.c", AUDIO_GLUE_C.format(src=rel_src))
+        _write_if_changed(
+            out_dir / "espd_bsp_audio_glue.c",
+            _glue_with_bsp_flags(data, AUDIO_GLUE_C.format(src=rel_src)),
+        )
         io_tmpl = (
             IO_GLUE_C_NO_LED
             if data.get("bsp", {}).get("no_ws2812_leds")
             else IO_GLUE_C
         )
-        _write_if_changed(out_dir / "espd_bsp_io_glue.c", io_tmpl.format(src=rel_src))
+        _write_if_changed(
+            out_dir / "espd_bsp_io_glue.c",
+            _glue_with_bsp_flags(data, io_tmpl.format(src=rel_src)),
+        )
     else:
         for glue in ("espd_bsp_audio_glue.c", "espd_bsp_io_glue.c"):
             glue_path = out_dir / glue
