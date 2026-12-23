@@ -25,7 +25,7 @@ GENERATED_HEADER = "# Auto-generated from {src} — do not edit.\n"
 
 _USB_OTG_TARGETS = {"esp32s3", "esp32c3", "esp32c6", "esp32h2", "esp32c5", "esp32p4"}
 _WIFI_USB_TARGETS = {"esp32s3", "esp32c3", "esp32c6", "esp32h2", "esp32c5"}
-_USJ_SUPPORTED_TARGETS = {"esp32s3", "esp32p4"}
+_USJ_SUPPORTED_TARGETS = {"esp32s3", "esp32p4", "esp32s31"}
 
 # Flash/partitions are NOT generated per board: the base table (no storage
 # partition) + a runtime full-flash "storage" registration handle every flash
