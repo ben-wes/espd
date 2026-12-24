@@ -1,0 +1,31 @@
+# ESP32-S31 — chip-wide tuning only (no board pre-select; pick board in menuconfig
+# or sdkconfig.defaults.local). Needs ESP-IDF >= v6.1 (first release with the
+# esp32s31 target). Flash size is detected at flash time; /storage is registered
+# at runtime for whatever the chip has. PSRAM type and speed depend on the
+# module, so they come from the board profile (e.g. espd-kits boards/profiles/).
+
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=65536
+
+# Audio loop on CPU1; Wi-Fi/pthread workers on CPU0 (see main/espd.c, espd_dev.c).
+CONFIG_ESP_MAIN_TASK_AFFINITY_CPU1=y
+CONFIG_ESP_MAIN_TASK_AFFINITY="0x1"
+CONFIG_ESP_WIFI_TASK_PINNED_TO_CORE_0=y
+CONFIG_LWIP_TCPIP_TASK_AFFINITY_CPU0=y
+CONFIG_LWIP_TCPIP_TASK_AFFINITY="0x0"
+CONFIG_ESP_TIMER_TASK_AFFINITY="0x0"
+CONFIG_ESP_TIMER_TASK_AFFINITY_CPU0=y
+CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT=8192
+CONFIG_PTHREAD_TASK_PRIO_DEFAULT=5
+CONFIG_PTHREAD_TASK_CORE_DEFAULT=0
+
+# Wear levelling: 4 KiB sectors (as on ESP32-S3).
+CONFIG_WL_SECTOR_SIZE_4096=y
+
+# Wi-Fi throughput and buffer optimization
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=8
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=16
+CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=16
+CONFIG_ESP_WIFI_RX_BA_WIN=16
+
+# Networking limits (HTTP console + TCP :4499 sync + Wi‑Fi; 8 is too few for httpd)
+CONFIG_LWIP_MAX_SOCKETS=16

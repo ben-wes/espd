@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import glob
 import os
+import queue
 import re
 import sys
 import zlib
@@ -356,6 +357,9 @@ class _EspdSyncBase:
         self._stop = threading.Event()
         self._disconnected = threading.Event()
         self._put_active = False
+        # PUT ack / done / -ERR lines, in arrival order. The last chunk's ack and
+        # the done line arrive back to back; a single reply slot loses one.
+        self._put_replies: queue.Queue[bytes] = queue.Queue()
         self._put_total_bytes = 0
         self._put_rel_path = ""
         self._put_last_pct = -1
@@ -401,9 +405,7 @@ class _EspdSyncBase:
                 or line.startswith(b"+OK PUT done")
                 or line.startswith(b"-ERR")
             ):
-                with self._lock:
-                    self._reply = line
-                self._reply_event.set()
+                self._put_replies.put(line)
                 if line.startswith(b"+OK PUT ack"):
                     m = _PUT_ACK_RE.match(line.strip())
                     if m and self._put_total_bytes > 0:
@@ -503,6 +505,18 @@ class _EspdSyncBase:
         self._reply_event.clear()
         return line
 
+    def _wait_put_reply(self, timeout: float) -> bytes:
+        deadline = time.monotonic() + timeout
+        while True:
+            self._check_alive()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("device reply timeout")
+            try:
+                return self._put_replies.get(timeout=min(0.2, remaining))
+            except queue.Empty:
+                pass
+
     def command(self, text: str, timeout: float = 10.0) -> bytes:
         self._check_alive()
         with self._cmd_lock:
@@ -557,17 +571,15 @@ class _EspdSyncBase:
         log_script(f"sending {nbytes} bytes for {rel_path} (window {put_window})")
         try:
             with self._cmd_lock:
+                self._put_replies = queue.Queue()
                 self._put_active = True
                 self._put_total_bytes = nbytes
                 self._put_rel_path = f"{rel_path}: "
                 self._put_last_pct = -1
                 for off in range(0, len(data), put_window):
                     part = data[off : off + put_window]
-                    self._reply_event.clear()
-                    with self._lock:
-                        self._reply = None
                     self._write_bytes(part)
-                    line = self._wait_reply(ack_timeout)
+                    line = self._wait_put_reply(ack_timeout)
                     m = _PUT_ACK_RE.match(line.strip())
                     if not m:
                         if line.startswith(b"-ERR"):
@@ -588,7 +600,7 @@ class _EspdSyncBase:
             self._mark_disconnected(str(e))
             raise EspdDisconnected(str(e)) from e
         try:
-            line = self._wait_reply(done_timeout)
+            line = self._wait_put_reply(done_timeout)
             m = _PUT_DONE_RE.match(line.strip())
             if m and int(m.group(1), 16) == crc:
                 return True

@@ -779,19 +779,25 @@ static void dev_queue_pdmsg(const char *text)
     dev_reply("+OK MSG queued");
 }
 
-static size_t dev_list_dir(const char *dir_full, const char *rel_prefix)
+/* LIST recurses into subfolders. Keep the path and reply buffers static (one
+ * walk at a time, on the dev task) so a level costs a small stack frame instead
+ * of 2 x ESPD_DEV_PATH_MAX + a reply line on the 8 KB dev task stack. Each
+ * level appends "/<name>" to both paths and truncates them again afterwards. */
+static char s_list_full[ESPD_DEV_PATH_MAX];
+static char s_list_rel[ESPD_DEV_PATH_MAX];
+static char s_list_line[ESPD_DEV_PATH_MAX + 16];
+
+static size_t dev_list_dir(size_t full_len, size_t rel_len)
 {
     DIR *d;
     struct dirent *ent;
     size_t count = 0;
 
-    d = opendir(dir_full);
+    d = opendir(s_list_full);
     if (!d)
         return 0;
 
     while ((ent = readdir(d)) != NULL) {
-        char child_rel[ESPD_DEV_PATH_MAX];
-        char child_full[ESPD_DEV_PATH_MAX];
         struct stat st;
         int n;
 
@@ -799,29 +805,26 @@ static size_t dev_list_dir(const char *dir_full, const char *rel_prefix)
             continue;
         if (!dev_name_component_ok(ent->d_name))
             continue;
-        if (rel_prefix[0]) {
-            n = snprintf(child_rel, sizeof(child_rel), "%s/%s", rel_prefix, ent->d_name);
-        } else {
-            n = snprintf(child_rel, sizeof(child_rel), "%s", ent->d_name);
-        }
-        if (n < 0 || (size_t)n >= sizeof(child_rel))
-            continue;
-        n = snprintf(child_full, sizeof(child_full), "%s/%s", dir_full, ent->d_name);
-        if (n < 0 || (size_t)n >= sizeof(child_full))
-            continue;
-        if (stat(child_full, &st) != 0)
-            continue;
+        n = snprintf(s_list_rel + rel_len, sizeof(s_list_rel) - rel_len,
+            rel_len ? "/%s" : "%s", ent->d_name);
+        if (n < 0 || (size_t)n >= sizeof(s_list_rel) - rel_len)
+            goto next;
+        n = snprintf(s_list_full + full_len, sizeof(s_list_full) - full_len,
+            "/%s", ent->d_name);
+        if (n < 0 || (size_t)n >= sizeof(s_list_full) - full_len)
+            goto next;
+        if (stat(s_list_full, &st) != 0)
+            goto next;
         if (S_ISDIR(st.st_mode)) {
-            count += dev_list_dir(child_full, child_rel);
-        } else if (S_ISREG(st.st_mode)) {
-            char line[ESPD_DEV_PATH_MAX + 16];
-
-            if (!dev_rel_path_ok(child_rel))
-                continue;
-            snprintf(line, sizeof(line), "+FILE %s", child_rel);
-            dev_reply(line);
+            count += dev_list_dir(strlen(s_list_full), strlen(s_list_rel));
+        } else if (S_ISREG(st.st_mode) && dev_rel_path_ok(s_list_rel)) {
+            snprintf(s_list_line, sizeof(s_list_line), "+FILE %s", s_list_rel);
+            dev_reply(s_list_line);
             count++;
         }
+next:
+        s_list_full[full_len] = '\0';
+        s_list_rel[rel_len] = '\0';
     }
     closedir(d);
     return count;
@@ -829,7 +832,6 @@ static size_t dev_list_dir(const char *dir_full, const char *rel_prefix)
 
 static void dev_do_list(void)
 {
-    char root[64];
     char reply[48];
     size_t n;
 
@@ -848,10 +850,11 @@ static void dev_do_list(void)
         dev_reply(msg);
         return;
     }
-    strncpy(root, dev_target_mount(s_target), sizeof(root) - 1);
-    root[sizeof(root) - 1] = '\0';
+    strncpy(s_list_full, dev_target_mount(s_target), sizeof(s_list_full) - 1);
+    s_list_full[sizeof(s_list_full) - 1] = '\0';
+    s_list_rel[0] = '\0';
     dev_reply("+OK LIST begin");
-    n = dev_list_dir(root, "");
+    n = dev_list_dir(strlen(s_list_full), 0);
     snprintf(reply, sizeof(reply), "+OK LIST done %u", (unsigned)n);
     dev_reply(reply);
 }

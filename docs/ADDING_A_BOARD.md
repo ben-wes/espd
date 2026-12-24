@@ -122,7 +122,11 @@ bsp:                               # required — esp-bsp Component Manager dep
   path: bsp/my_board_audio
   version: my-branch               # branch, tag, or commit
   # — or registry instead of git: —
+  # registry_component: espressif/my_board_audio
   # version: "^1.0.0"
+  # no_ws2812_leds: true           # BSP owns bsp_led_set() (e.g. led_indicator)
+  # no_io_expander: true           # BSP has no bsp_io_expander_init() (ADC
+  #                                # buttons, plain-GPIO / no SD detect)
 
 features:                          # ESPD features → Kconfig `imply` on the board
   imply:                           # choice; enabled when the board is selected
@@ -244,7 +248,10 @@ reformat `/storage` once ([DEV_SYNC.md — Reformat internal flash](DEV_SYNC.md#
 SD-only kits without OTG: skip `ESPD_USE_USB_OTG`; enable `ESPD_USE_SDCARD` only.
 
 SD-card expander detect (`BSP_SD_DET`) is handled automatically by the shared
-I/O glue when the esp-bsp header defines it.
+I/O glue when the esp-bsp header defines it, unless the board sets
+`bsp.no_io_expander: true` (then audio init and SD mount skip
+`bsp_io_expander_init()`; needed for BSPs without an expander API such as
+ESP32-S31-Korvo-1, where `BSP_SD_DET` is `GPIO_NUM_NC`).
 
 ## Switching boards
 
@@ -288,7 +295,7 @@ idf.py set-target esp32s3 build
 `espd/sdkconfig.defaults.local` before build — the **`espd` submodule** is not committed
 with those changes.
 
-Activate IDF v6.0.2 per [README.md](../README.md).
+Activate IDF v6.1.1 per [README.md](../README.md).
 
 ## Pd I/O surface (core — not board-specific)
 

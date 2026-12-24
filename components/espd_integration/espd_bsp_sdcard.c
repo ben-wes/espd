@@ -54,11 +54,13 @@ esp_err_t espd_bsp_sdcard_mount(const char *mount_point)
             mount_point, BSP_SD_MOUNT_POINT);
 #endif
 
-#ifdef BSP_SD_DET
+#if defined(BSP_SD_DET) && !defined(ESPD_BSP_NO_IO_EXPANDER)
     /* BSP_SD_DET is an IO-EXPANDER pin (encoded as GPIO_NUM_MAX + n, e.g. the
      * TCA9555 EXIO3 on Waveshare), NOT a GPIO — the BSP uses this same encoding
      * for BSP_LCD_EN / BSP_TOUCH_EN with esp_io_expander_set_*(). Drive the SD
-     * line on the expander before mounting; the BSP's mount path does not. */
+     * line on the expander before mounting; the BSP's mount path does not.
+     * Kits without an expander (ESPD_BSP_NO_IO_EXPANDER, e.g. S31-Korvo-1
+     * where BSP_SD_DET is GPIO_NUM_NC) skip this. */
     esp_io_expander_handle_t exp = bsp_io_expander_init();
     if (exp) {
         esp_io_expander_set_dir(exp, BSP_SD_DET, IO_EXPANDER_OUTPUT);

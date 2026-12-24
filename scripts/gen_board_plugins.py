@@ -25,7 +25,7 @@ GENERATED_HEADER = "# Auto-generated from {src} — do not edit.\n"
 
 _USB_OTG_TARGETS = {"esp32s3", "esp32c3", "esp32c6", "esp32h2", "esp32c5", "esp32p4"}
 _WIFI_USB_TARGETS = {"esp32s3", "esp32c3", "esp32c6", "esp32h2", "esp32c5"}
-_USJ_SUPPORTED_TARGETS = {"esp32s3", "esp32p4"}
+_USJ_SUPPORTED_TARGETS = {"esp32s3", "esp32p4", "esp32s31"}
 
 # Flash/partitions are NOT generated per board: the base table (no storage
 # partition) + a runtime full-flash "storage" registration handle every flash
@@ -110,6 +110,22 @@ IO_GLUE_C_NO_LED = """\
 #include "../espd_integration/espd_bsp_esp_bsp_io.c"
 #include "../espd_integration/espd_bsp_sdcard.c"
 """
+
+
+# bsp.no_io_expander: BSP has no bsp_io_expander_init() (ADC buttons, plain-GPIO
+# SD detect). Prepended to both glue TUs so audio init and SD mount skip it.
+NO_IO_EXPANDER_DEFINE = """\
+/* bsp.no_io_expander: this BSP has no bsp_io_expander_init(). */
+#define ESPD_BSP_NO_IO_EXPANDER
+"""
+
+
+def _glue_with_bsp_flags(data: dict, text: str) -> str:
+    if not data.get("bsp", {}).get("no_io_expander"):
+        return text
+    # Insert after the leading comment block, before the first #define/#include.
+    head, sep, tail = text.partition(" */\n")
+    return head + sep + NO_IO_EXPANDER_DEFINE + tail
 
 
 def _config_key(key: str) -> str:
@@ -303,6 +319,8 @@ def _p4_hosted_wifi_sdkconfig_extras(
         extras,
         profile_keys,
         [
+            # Base sdkconfig.defaults turns the IDF >= v6.1 in-tree default off.
+            ("ESP_WIFI_REMOTE_ENABLED", True),
             ("SLAVE_IDF_TARGET_ESP32C6", True),
             ("ESP_HOSTED_CP_TARGET_ESP32C6", True),
             ("ESP_HOSTED_SDIO_OPTIMIZATION_RX_STREAMING_MODE", True),
@@ -521,7 +539,7 @@ def _gen_idf_component_yml(data: dict, src: str) -> str:
             + 'version: "0.1.0"\n'
             + f'description: {data["name"]} board plugin for espd\n'
             + "dependencies:\n"
-            + '  idf: ">=6.0.2,<6.1"\n'
+            + '  idf: ">=6.1,<6.2"\n'
         )
     bsp = data["bsp"]
     comp = bsp["component"]
@@ -533,7 +551,7 @@ def _gen_idf_component_yml(data: dict, src: str) -> str:
         'version: "0.1.0"\n',
         f'description: {data["name"]} board plugin for espd\n',
         "dependencies:\n",
-        '  idf: ">=6.0.2,<6.1"\n',
+        '  idf: ">=6.1,<6.2"\n',
         "  espd_integration:\n",
         "    path: ../espd_integration\n",
         f"  {registry_comp}:\n",
@@ -813,13 +831,19 @@ def _generate_board(repo: Path, yaml_path: Path, boards_dir: Path) -> Path:
         _gen_cmake_glue(data, rel_src),
     )
     if not _is_generic_board(data):
-        _write_if_changed(out_dir / "espd_bsp_audio_glue.c", AUDIO_GLUE_C.format(src=rel_src))
+        _write_if_changed(
+            out_dir / "espd_bsp_audio_glue.c",
+            _glue_with_bsp_flags(data, AUDIO_GLUE_C.format(src=rel_src)),
+        )
         io_tmpl = (
             IO_GLUE_C_NO_LED
             if data.get("bsp", {}).get("no_ws2812_leds")
             else IO_GLUE_C
         )
-        _write_if_changed(out_dir / "espd_bsp_io_glue.c", io_tmpl.format(src=rel_src))
+        _write_if_changed(
+            out_dir / "espd_bsp_io_glue.c",
+            _glue_with_bsp_flags(data, io_tmpl.format(src=rel_src)),
+        )
     else:
         for glue in ("espd_bsp_audio_glue.c", "espd_bsp_io_glue.c"):
             glue_path = out_dir / glue

@@ -18,6 +18,18 @@
 #define BSP_AUDIO_MCLK_MULTIPLE I2S_MCLK_MULTIPLE_384
 #endif
 
+/*
+ * BSPs whose buttons sit on an I2C IO expander export bsp_io_expander_init().
+ * Kits with ADC buttons and no expander API (e.g. ESP32-S31-Korvo-1) set
+ * bsp.no_io_expander in their board YAML; the generated glue then defines
+ * ESPD_BSP_NO_IO_EXPANDER before including this file.
+ */
+#if BSP_CAPS_BUTTONS && !defined(ESPD_BSP_NO_IO_EXPANDER)
+#define ESPD_BSP_HAVE_IO_EXPANDER 1
+#else
+#define ESPD_BSP_HAVE_IO_EXPANDER 0
+#endif
+
 static const char *TAG = "espd_bsp";
 
 esp_err_t espd_bsp_audio_hw_init(const espd_bsp_audio_hw_params_t *params,
@@ -58,7 +70,10 @@ esp_err_t espd_bsp_audio_hw_init(const espd_bsp_audio_hw_params_t *params,
     std_cfg.clk_cfg.mclk_multiple = mclk_multiple;
 
     ESP_RETURN_ON_ERROR(bsp_i2c_init(), TAG, "bsp_i2c_init");
-#if BSP_CAPS_BUTTONS
+#if ESPD_BSP_HAVE_IO_EXPANDER
+    /* The expander also gates PA / codec enables on some kits (Korvo-2,
+     * Waveshare): bring it up before the codec. Skipped on kits without an
+     * expander (ESPD_BSP_NO_IO_EXPANDER). */
     ESP_RETURN_ON_FALSE(bsp_io_expander_init() != NULL, ESP_FAIL, TAG,
         "io expander");
 #endif
